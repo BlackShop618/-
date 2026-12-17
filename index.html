@@ -209,6 +209,7 @@ canvas { display: block; }
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+
 <script>
 (function() {
 'use strict';
@@ -246,28 +247,52 @@ var look = { id: null, x: 0, y: 0 };
 var enemyTex = null;
 var enemyLoaded = false;
 
-/* صدای واقعی شلیک */
-var gunSound = new Audio('./assets/gun%20sound.mp3');
-gunSound.preload = 'auto';
-gunSound.volume = 0.85;
+/* سیستم صدای واقعی تفنگ */
+var gunSoundPath = './assets/gun%20sound.mp3';
+var gunSoundPool = [];
 
 function initAudio() {
-  gunSound.load();
+  gunSoundPool = [];
+
+  for (var i = 0; i < 5; i++) {
+    var audio = new Audio(gunSoundPath);
+    audio.preload = 'auto';
+    audio.volume = 1;
+    audio.load();
+    gunSoundPool.push(audio);
+  }
 }
 
 function playGunSound() {
   try {
-    gunSound.pause();
-    gunSound.currentTime = 0;
-    var playback = gunSound.play();
+    var sound = null;
+
+    for (var i = 0; i < gunSoundPool.length; i++) {
+      if (gunSoundPool[i].paused || gunSoundPool[i].ended) {
+        sound = gunSoundPool[i];
+        break;
+      }
+    }
+
+    if (!sound) {
+      sound = new Audio(gunSoundPath);
+      sound.preload = 'auto';
+      sound.volume = 1;
+      gunSoundPool.push(sound);
+    }
+
+    sound.pause();
+    sound.currentTime = 0;
+
+    var playback = sound.play();
 
     if (playback && playback.catch) {
       playback.catch(function(error) {
-        console.log('Gun sound error:', error);
+        console.error('Gun sound error:', error);
       });
     }
   } catch(error) {
-    console.log('Gun sound error:', error);
+    console.error('Gun sound error:', error);
   }
 }
 
