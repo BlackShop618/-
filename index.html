@@ -73,7 +73,7 @@ canvas{display:block}
 
 var CFG={
 enemyPath:'./assets/enemy.png',
-gunPaths:['./assets/gun.png'],
+gunPath:'./assets/gun.png',
 spawnInterval:1500,
 enemySpeed:2.5,
 enemyDamage:8,
@@ -93,53 +93,32 @@ var joy={x:0,y:0,active:false};
 var look={id:null,x:0,y:0};
 var enemyTex=null,enemyLoaded=false;
 
-/* بارگذاری MP3 و آماده‌سازی صدا */
-var audioContext=null;
-var gunBuffer=null;
-var audioReady=false;
+var gunAudio=new Audio('./assets/gun.mp3');
+gunAudio.preload='auto';
+gunAudio.volume=.9;
 
-async function initAudio(){
+function initAudio(){
 try{
-if(!audioContext){
-var AudioCtx=window.AudioContext||window.webkitAudioContext;
-if(!AudioCtx)throw new Error('AudioContext پشتیبانی نمی‌شود');
-audioContext=new AudioCtx();
-}
-if(audioContext.state==='suspended')await audioContext.resume();
-
-if(!gunBuffer){
-var response=await fetch('./assets/gun%20sound.mp3');
-if(!response.ok)throw new Error('HTTP '+response.status+' - فایل صدا پیدا نشد');
-var data=await response.arrayBuffer();
-gunBuffer=await audioContext.decodeAudioData(data);
-}
-audioReady=true;
-console.log('Gun audio ready');
+gunAudio.load();
 return true;
 }catch(e){
-audioReady=false;
 console.error('Audio initialization failed:',e);
-msg('خطای بارگذاری صدا؛ Console را بررسی کن');
 return false;
 }
 }
 
 function playGunSound(){
-if(!audioContext||!gunBuffer||!audioReady){
-console.warn('Gun sound is not ready');
-return;
-}
 try{
-if(audioContext.state==='suspended'){
-audioContext.resume();
+var sound=gunAudio.cloneNode();
+sound.volume=.9;
+sound.currentTime=0;
+var p=sound.play();
+if(p&&p.catch){
+p.catch(function(e){
+console.error('Gun playback error:',e);
+msg('صدای شلیک پخش نشد؛ فایل gun.mp3 را بررسی کن');
+});
 }
-var source=audioContext.createBufferSource();
-var volume=audioContext.createGain();
-source.buffer=gunBuffer;
-volume.gain.value=1;
-source.connect(volume);
-volume.connect(audioContext.destination);
-source.start(0);
 }catch(e){
 console.error('Gun playback error:',e);
 }
@@ -154,8 +133,7 @@ window.messageTimer=setTimeout(function(){el.style.display='none'},4000);
 }
 
 function loadEnemy(cb){
-var loader=new THREE.TextureLoader();
-loader.load(CFG.enemyPath,function(tex){
+new THREE.TextureLoader().load(CFG.enemyPath,function(tex){
 enemyTex=tex;
 enemyLoaded=true;
 tex.encoding=THREE.sRGBEncoding;
@@ -171,11 +149,10 @@ if(cb)cb(false);
 
 function loadGun(){
 var img=document.getElementById('gunImg');
-var path=CFG.gunPaths[0];
 var test=new Image();
-test.onload=function(){img.src=path;img.style.display='block'};
+test.onload=function(){img.src=CFG.gunPath;img.style.display='block'};
 test.onerror=function(){img.style.display='none';msg('عکس تفنگ در assets/gun.png پیدا نشد!')};
-test.src=path;
+test.src=CFG.gunPath;
 }
 
 function init(){
@@ -191,14 +168,17 @@ renderer.setPixelRatio(Math.min(devicePixelRatio,2));
 renderer.shadowMap.enabled=true;
 document.body.appendChild(renderer.domElement);
 clock=new THREE.Clock();
+
 scene.add(new THREE.AmbientLight(0xffffff,.75));
 var sun=new THREE.DirectionalLight(0xfff2cc,.9);
 sun.position.set(15,25,10);
 sun.castShadow=true;
 sun.shadow.mapSize.set(1024,1024);
 scene.add(sun);
+
 makeGround();
 makeWalls();
+
 for(var i=0;i<8;i++){
 var s=1.2+Math.random()*1.5;
 var b=makeBox(s);
@@ -206,16 +186,13 @@ b.position.set((Math.random()-.5)*30,s/2,(Math.random()-.5)*30);
 b.rotation.y=Math.random()*Math.PI;
 scene.add(b);
 }
+
 setupInput();
-setupStartButton();
+document.getElementById('startBtn').addEventListener('click',startGame);
 addEventListener('resize',onResize);
 loadEnemy();
 loadGun();
 animate();
-}
-
-function setupStartButton(){
-document.getElementById('startBtn').addEventListener('click',startGame);
 }
 
 function makeGround(){
@@ -280,10 +257,14 @@ keys[e.code]=true;
 if(e.code==='Space'){e.preventDefault();jump()}
 });
 document.addEventListener('keyup',function(e){keys[e.code]=false});
-if(isMobile)setupMobile();
-else{
+
+if(isMobile){
+setupMobile();
+}else{
 document.addEventListener('mousemove',onMouseMove);
-document.addEventListener('click',onShoot);
+document.addEventListener('mousedown',function(e){
+if(e.button===0)onShoot();
+});
 }
 }
 
@@ -297,9 +278,15 @@ var joyEl=document.getElementById('joystick');
 var knob=document.getElementById('knob');
 var fire=document.getElementById('fireBtn');
 var jmp=document.getElementById('jumpBtn');
+
 if(joyEl){
 var id=null,maxD=45;
-joyEl.addEventListener('touchstart',function(e){e.preventDefault();id=e.changedTouches[0].identifier;joy.active=true},{passive:false});
+joyEl.addEventListener('touchstart',function(e){
+e.preventDefault();
+id=e.changedTouches[0].identifier;
+joy.active=true;
+},{passive:false});
+
 joyEl.addEventListener('touchmove',function(e){
 e.preventDefault();
 for(var i=0;i<e.changedTouches.length;i++){
@@ -310,9 +297,11 @@ var dx=t.clientX-(r.left+r.width/2),dy=t.clientY-(r.top+r.height/2);
 var d=Math.hypot(dx,dy);
 if(d>maxD){dx=dx/d*maxD;dy=dy/d*maxD}
 knob.style.transform='translate(calc(-50% + '+dx+'px), calc(-50% + '+dy+'px))';
-joy.x=dx/maxD;joy.y=dy/maxD;
+joy.x=dx/maxD;
+joy.y=dy/maxD;
 }
 },{passive:false});
+
 var end=function(e){
 for(var i=0;i<e.changedTouches.length;i++){
 if(e.changedTouches[i].identifier===id){
@@ -324,8 +313,15 @@ knob.style.transform='translate(-50%,-50%)';
 joyEl.addEventListener('touchend',end);
 joyEl.addEventListener('touchcancel',end);
 }
-if(fire)fire.addEventListener('touchstart',function(e){e.preventDefault();onShoot()},{passive:false});
-if(jmp)jmp.addEventListener('touchstart',function(e){e.preventDefault();jump()},{passive:false});
+
+if(fire)fire.addEventListener('touchstart',function(e){
+e.preventDefault();onShoot();
+},{passive:false});
+
+if(jmp)jmp.addEventListener('touchstart',function(e){
+e.preventDefault();jump();
+},{passive:false});
+
 var cv=renderer.domElement;
 cv.addEventListener('touchstart',function(e){
 if(!running)return;
@@ -338,6 +334,7 @@ break;
 }
 }
 });
+
 cv.addEventListener('touchmove',function(e){
 if(!running)return;
 for(var i=0;i<e.changedTouches.length;i++){
@@ -345,15 +342,19 @@ var t=e.changedTouches[i];
 if(t.identifier!==look.id)continue;
 var dx=t.clientX-look.x,dy=t.clientY-look.y;
 look.x=t.clientX;look.y=t.clientY;
-yaw-=dx*.005;pitch-=dy*.005;
+yaw-=dx*.005;
+pitch-=dy*.005;
 pitch=Math.max(-Math.PI/2+.05,Math.min(Math.PI/2-.05,pitch));
 camera.rotation.order='YXZ';
 camera.rotation.y=yaw;
 camera.rotation.x=pitch;
 }
 });
+
 var endLook=function(e){
-for(var i=0;i<e.changedTouches.length;i++)if(e.changedTouches[i].identifier===look.id)look.id=null;
+for(var i=0;i<e.changedTouches.length;i++){
+if(e.changedTouches[i].identifier===look.id)look.id=null;
+}
 };
 cv.addEventListener('touchend',endLook);
 cv.addEventListener('touchcancel',endLook);
@@ -361,10 +362,7 @@ cv.addEventListener('touchcancel',endLook);
 
 function onMouseMove(e){
 if(!running||isMobile)return;
-if(document.pointerLockElement!==document.body){
-try{document.body.requestPointerLock()}catch(err){}
-return;
-}
+if(document.pointerLockElement!==document.body)return;
 yaw-=e.movementX*.002;
 pitch-=e.movementY*.002;
 pitch=Math.max(-Math.PI/2+.05,Math.min(Math.PI/2-.05,pitch));
@@ -376,12 +374,15 @@ camera.rotation.x=pitch;
 function onShoot(){
 if(!running)return;
 playGunSound();
+
 var gunEl=document.getElementById('gun');
 gunEl.classList.add('shoot');
 setTimeout(function(){gunEl.classList.remove('shoot')},100);
+
 var dir=new THREE.Vector3();
 camera.getWorldDirection(dir);
 var start=camera.position.clone(),hit=null,hitD=Infinity;
+
 enemies.forEach(function(en){
 var to=en.mesh.position.clone().sub(start);
 var proj=to.dot(dir);
@@ -389,6 +390,7 @@ if(proj<0||proj>60)return;
 var c=start.clone().add(dir.clone().multiplyScalar(proj));
 if(c.distanceTo(en.mesh.position)<1.2&&proj<hitD){hit=en;hitD=proj}
 });
+
 if(hit){
 hit.hp-=15;
 hit.mesh.scale.multiplyScalar(.95);
@@ -403,7 +405,7 @@ updateHUD();
 }
 
 function spawnEnemy(){
-if(!enemyLoaded||!enemyTex){console.warn('Enemy image not ready');return}
+if(!enemyLoaded||!enemyTex)return;
 var material=new THREE.SpriteMaterial({map:enemyTex,transparent:true,color:0xffffff,depthWrite:false});
 var sprite=new THREE.Sprite(material);
 var image=enemyTex.image;
@@ -423,7 +425,10 @@ if(running){
 updatePlayer(dt);
 updateEnemies(dt);
 spawnTimer+=dt;
-if(spawnTimer>=CFG.spawnInterval/1000){spawnTimer=0;spawnEnemy()}
+if(spawnTimer>=CFG.spawnInterval/1000){
+spawnTimer=0;
+spawnEnemy();
+}
 }
 renderer.render(scene,camera);
 }
@@ -434,26 +439,32 @@ var speed=sprint?10:6;
 var fwd=new THREE.Vector3(-Math.sin(yaw),0,-Math.cos(yaw));
 var rgt=new THREE.Vector3(Math.cos(yaw),0,-Math.sin(yaw));
 var mv=new THREE.Vector3();
+
 if(keys['KeyW'])mv.add(fwd);
 if(keys['KeyS'])mv.sub(fwd);
 if(keys['KeyA'])mv.sub(rgt);
 if(keys['KeyD'])mv.add(rgt);
+
 if(joy.active){
 mv.add(fwd.clone().multiplyScalar(-joy.y));
 mv.add(rgt.clone().multiplyScalar(joy.x));
 }
+
 if(mv.lengthSq()>0){
 mv.normalize().multiplyScalar(speed*dt);
 camera.position.x+=mv.x;
 camera.position.z+=mv.z;
 }
+
 player.vy-=CFG.gravity*dt;
 camera.position.y+=player.vy*dt;
+
 if(camera.position.y<=CFG.playerH){
 camera.position.y=CFG.playerH;
 player.vy=0;
 player.onGround=true;
 }else player.onGround=false;
+
 var lim=CFG.arena/2-1;
 camera.position.x=Math.max(-lim,Math.min(lim,camera.position.x));
 camera.position.z=Math.max(-lim,Math.min(lim,camera.position.z));
@@ -466,6 +477,7 @@ var dir=camera.position.clone().sub(en.mesh.position);
 dir.y=0;
 var d=dir.length();
 if(d>0)dir.normalize();
+
 if(d>1.2){
 en.mesh.position.add(dir.multiplyScalar(CFG.enemySpeed*dt));
 }else if(now-en.lastAtk>=CFG.attackCooldown){
@@ -477,37 +489,51 @@ if(player.health<=0)gameOver();
 });
 }
 
-async function startGame(){
+function startGame(){
 if(running)return;
+initAudio();
 document.getElementById('start').style.display='none';
-
-/* فعال‌سازی صدا از داخل کلیک کاربر */
-await initAudio();
 
 player.health=100;
 player.vy=0;
 player.onGround=true;
 score=0;
 spawnTimer=0;
-enemies.forEach(function(e){scene.remove(e.mesh);e.mesh.material.dispose()});
+
+enemies.forEach(function(e){
+scene.remove(e.mesh);
+e.mesh.material.dispose();
+});
 enemies=[];
+
 running=true;
 clock.getDelta();
 updateHUD();
-if(!isMobile){try{document.body.requestPointerLock()}catch(err){}}
+
+if(!isMobile){
+document.body.requestPointerLock().catch(function(e){
+console.warn('Pointer lock:',e);
+});
+}
+
 if(enemyLoaded&&enemyTex){
 for(var i=0;i<3;i++)spawnEnemy();
 }else{
 loadEnemy(function(success){
-if(success&&running){for(var i=0;i<3;i++)spawnEnemy()}
-else if(!success)msg('عکس enemy.png در پوشه assets پیدا نشد!');
+if(success&&running){
+for(var i=0;i<3;i++)spawnEnemy();
+}else if(!success){
+msg('عکس enemy.png در پوشه assets پیدا نشد!');
+}
 });
 }
 }
 
 function gameOver(){
 running=false;
-if(!isMobile&&document.exitPointerLock){try{document.exitPointerLock()}catch(err){}}
+if(!isMobile&&document.exitPointerLock&&document.pointerLockElement){
+document.exitPointerLock();
+}
 document.getElementById('over').style.display='flex';
 document.getElementById('finalScore').textContent=score;
 }
