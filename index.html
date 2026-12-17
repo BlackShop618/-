@@ -1,4 +1,4 @@
-```html
+
 <!DOCTYPE html>
 <html lang="fa" dir="rtl">
 <head>
@@ -46,15 +46,22 @@ canvas { display: block; }
 }
 #gun {
   position: fixed;
-  bottom: -10px; right: 0;
-  width: 500px;
+  bottom: -10px;
+  right: 0;
+  width: 680px;
+  max-width: 75vw;
   pointer-events: none;
   z-index: 5;
   transition: transform 0.08s;
   filter: drop-shadow(0 0 15px rgba(0,0,0,0.6));
 }
-#gun img { width: 100%; display: block; }
-#gun.shoot { transform: translateY(25px) scale(0.92); }
+#gun img {
+  width: 100%;
+  display: block;
+}
+#gun.shoot {
+  transform: translateY(25px) scale(0.92);
+}
 
 #msg {
   position: fixed;
@@ -136,6 +143,11 @@ canvas { display: block; }
   color: #f39c12;
   text-shadow: 0 0 20px #f39c12;
 }
+#over h1 {
+  font-size: clamp(25px, 5vw, 48px);
+  color: #f39c12;
+  text-shadow: 0 0 20px #f39c12;
+}
 #start button, #over button {
   padding: 15px 40px;
   font-size: 20px;
@@ -146,11 +158,19 @@ canvas { display: block; }
   color: #000;
   font-weight: bold;
 }
-.hint { font-size: 13px; opacity: 0.7; }
+.hint {
+  font-size: 13px;
+  opacity: 0.7;
+}
 
 @media (max-width: 768px), (pointer: coarse) {
   #mobile { display: block; }
-  #gun { width: 280px; right: 5px; bottom: -5px; }
+  #gun {
+    width: 390px;
+    max-width: 85vw;
+    right: 5px;
+    bottom: -5px;
+  }
   #hud { font-size: 15px; }
   #start h1 { font-size: 40px; }
   .hint { font-size: 11px; }
@@ -163,6 +183,7 @@ canvas { display: block; }
   <div id="score">امتیاز: 0</div>
   <div id="health">جان: 100</div>
 </div>
+
 <div id="crosshair">+</div>
 <div id="gun"><img id="gunImg" alt="gun"></div>
 <div id="msg"></div>
@@ -174,7 +195,7 @@ canvas { display: block; }
 </div>
 
 <div id="over">
-  <h1>بازی تمام شد!</h1>
+  <h1>جواد جعبه گوشی رو پیدا کرد</h1>
   <p>امتیاز نهایی: <span id="finalScore">0</span></p>
   <button onclick="location.reload()">شروع دوباره</button>
 </div>
@@ -194,7 +215,7 @@ canvas { display: block; }
 
 var CFG = {
   enemyPath: './assets/enemy.png',
-  gunPaths: ['./gun.png', './assets/gun.png'],
+  gunPaths: ['./assets/gun.png'],
   spawnInterval: 1500,
   enemySpeed: 2.5,
   enemyDamage: 8,
@@ -225,6 +246,31 @@ var look = { id: null, x: 0, y: 0 };
 var enemyTex = null;
 var enemyLoaded = false;
 
+/* صدای واقعی شلیک */
+var gunSound = new Audio('./assets/gun%20sound.mp3');
+gunSound.preload = 'auto';
+gunSound.volume = 0.85;
+
+function initAudio() {
+  gunSound.load();
+}
+
+function playGunSound() {
+  try {
+    gunSound.pause();
+    gunSound.currentTime = 0;
+    var playback = gunSound.play();
+
+    if (playback && playback.catch) {
+      playback.catch(function(error) {
+        console.log('Gun sound error:', error);
+      });
+    }
+  } catch(error) {
+    console.log('Gun sound error:', error);
+  }
+}
+
 function msg(t) {
   var el = document.getElementById('msg');
   el.textContent = t;
@@ -235,7 +281,6 @@ function msg(t) {
   }, 4000);
 }
 
-/* بارگذاری عکس دشمن از پوشه assets */
 function loadEnemy(cb) {
   var loader = new THREE.TextureLoader();
 
@@ -266,6 +311,7 @@ function loadGun() {
   function next() {
     if (i >= CFG.gunPaths.length) {
       img.style.display = 'none';
+      msg('عکس تفنگ در assets/gun.png پیدا نشد!');
       return;
     }
 
@@ -276,9 +322,11 @@ function loadGun() {
       img.src = path;
       img.style.display = 'block';
     };
+
     test.onerror = next;
     test.src = path;
   }
+
   next();
 }
 
@@ -295,6 +343,7 @@ function init() {
   camera = new THREE.PerspectiveCamera(
     75, innerWidth / innerHeight, 0.1, 200
   );
+
   camera.position.set(0, CFG.playerH, 0);
 
   renderer = new THREE.WebGLRenderer({ antialias: true });
@@ -319,11 +368,13 @@ function init() {
   for (var i = 0; i < 8; i++) {
     var s = 1.2 + Math.random() * 1.5;
     var b = makeBox(s);
+
     b.position.set(
       (Math.random() - 0.5) * 30,
       s / 2,
       (Math.random() - 0.5) * 30
     );
+
     b.rotation.y = Math.random() * Math.PI;
     scene.add(b);
   }
@@ -354,8 +405,12 @@ function makeGround() {
   for (var i = 0; i < 8000; i++) {
     var sh = 80 + Math.random() * 80;
     x.fillStyle = 'rgb(' + (sh + 30) + ',' + sh + ',' + (sh - 40) + ')';
-    x.fillRect(Math.random() * 512, Math.random() * 512,
-      Math.random() * 3, Math.random() * 3);
+    x.fillRect(
+      Math.random() * 512,
+      Math.random() * 512,
+      Math.random() * 3,
+      Math.random() * 3
+    );
   }
 
   var tex = new THREE.CanvasTexture(c);
@@ -366,6 +421,7 @@ function makeGround() {
     new THREE.PlaneGeometry(CFG.arena, CFG.arena),
     new THREE.MeshStandardMaterial({ map: tex, roughness: 0.95 })
   );
+
   ground.rotation.x = -Math.PI / 2;
   ground.receiveShadow = true;
   scene.add(ground);
@@ -374,8 +430,10 @@ function makeGround() {
 function makeWalls() {
   var h = CFG.arena / 2;
   var wh = 4;
+
   var m = new THREE.MeshStandardMaterial({
-    color: 0x6b4423, roughness: 0.9
+    color: 0x6b4423,
+    roughness: 0.9
   });
 
   var pos = [
@@ -389,6 +447,7 @@ function makeWalls() {
     var w = new THREE.Mesh(
       new THREE.BoxGeometry(CFG.arena, wh, 1), m
     );
+
     w.position.set(a[0], a[1], a[2]);
     w.rotation.y = a[3];
     scene.add(w);
@@ -400,8 +459,8 @@ function makeBox(size) {
   var c = document.createElement('canvas');
   c.width = 256;
   c.height = 256;
-  var x = c.getContext('2d');
 
+  var x = c.getContext('2d');
   x.fillStyle = '#a0522d';
   x.fillRect(0, 0, 256, 256);
 
@@ -416,19 +475,23 @@ function makeBox(size) {
   }
 
   var wood = new THREE.CanvasTexture(c);
+
   var box = new THREE.Mesh(
     new THREE.BoxGeometry(size, size, size),
     new THREE.MeshStandardMaterial({ map: wood, roughness: 0.85 })
   );
+
   box.castShadow = true;
   box.receiveShadow = true;
   grp.add(box);
+
   return grp;
 }
 
 function setupInput() {
   document.addEventListener('keydown', function(e) {
     keys[e.code] = true;
+
     if (e.code === 'Space') {
       e.preventDefault();
       jump();
@@ -449,6 +512,7 @@ function setupInput() {
 
 function jump() {
   if (!running) return;
+
   if (player.onGround) {
     player.vy = CFG.jumpF;
     player.onGround = false;
@@ -490,6 +554,7 @@ function setupMobile() {
 
         knob.style.transform =
           'translate(calc(-50% + ' + dx + 'px), calc(-50% + ' + dy + 'px))';
+
         joy.x = dx / maxD;
         joy.y = dy / maxD;
       }
@@ -529,6 +594,7 @@ function setupMobile() {
 
   cv.addEventListener('touchstart', function(e) {
     if (!running) return;
+
     for (var i = 0; i < e.changedTouches.length; i++) {
       if (look.id === null) {
         look.id = e.changedTouches[i].identifier;
@@ -541,19 +607,24 @@ function setupMobile() {
 
   cv.addEventListener('touchmove', function(e) {
     if (!running) return;
+
     for (var i = 0; i < e.changedTouches.length; i++) {
       var t = e.changedTouches[i];
       if (t.identifier !== look.id) continue;
 
       var dx = t.clientX - look.x;
       var dy = t.clientY - look.y;
+
       look.x = t.clientX;
       look.y = t.clientY;
 
       yaw -= dx * 0.005;
       pitch -= dy * 0.005;
-      pitch = Math.max(-Math.PI/2 + 0.05,
-        Math.min(Math.PI/2 - 0.05, pitch));
+
+      pitch = Math.max(
+        -Math.PI/2 + 0.05,
+        Math.min(Math.PI/2 - 0.05, pitch)
+      );
 
       camera.rotation.order = 'YXZ';
       camera.rotation.y = yaw;
@@ -577,14 +648,19 @@ function onMouseMove(e) {
   if (!running || isMobile) return;
 
   if (document.pointerLockElement !== document.body) {
-    try { document.body.requestPointerLock(); } catch(err) {}
+    try {
+      document.body.requestPointerLock();
+    } catch(err) {}
     return;
   }
 
   yaw -= e.movementX * 0.002;
   pitch -= e.movementY * 0.002;
-  pitch = Math.max(-Math.PI/2 + 0.05,
-    Math.min(Math.PI/2 - 0.05, pitch));
+
+  pitch = Math.max(
+    -Math.PI/2 + 0.05,
+    Math.min(Math.PI/2 - 0.05, pitch)
+  );
 
   camera.rotation.order = 'YXZ';
   camera.rotation.y = yaw;
@@ -594,14 +670,19 @@ function onMouseMove(e) {
 function onShoot() {
   if (!running) return;
 
+  playGunSound();
+
   var gunEl = document.getElementById('gun');
+
   gunEl.classList.add('shoot');
+
   setTimeout(function() {
     gunEl.classList.remove('shoot');
   }, 100);
 
   var dir = new THREE.Vector3();
   camera.getWorldDirection(dir);
+
   var start = camera.position.clone();
   var hit = null;
   var hitD = Infinity;
@@ -609,9 +690,11 @@ function onShoot() {
   enemies.forEach(function(en) {
     var to = en.mesh.position.clone().sub(start);
     var proj = to.dot(dir);
+
     if (proj < 0 || proj > 60) return;
 
     var c = start.clone().add(dir.clone().multiplyScalar(proj));
+
     if (c.distanceTo(en.mesh.position) < 1.2 && proj < hitD) {
       hit = en;
       hitD = proj;
@@ -625,14 +708,17 @@ function onShoot() {
     if (hit.hp <= 0) {
       scene.remove(hit.mesh);
       hit.mesh.material.dispose();
-      enemies = enemies.filter(function(e) { return e !== hit; });
+
+      enemies = enemies.filter(function(e) {
+        return e !== hit;
+      });
+
       score += 10;
       updateHUD();
     }
   }
 }
 
-/* ساخت دشمن با تصویر واقعی */
 function spawnEnemy() {
   if (!enemyLoaded || !enemyTex) {
     console.warn('Enemy image not ready');
@@ -664,17 +750,25 @@ function spawnEnemy() {
   );
 
   scene.add(sprite);
-  enemies.push({ mesh: sprite, hp: CFG.enemyHP, lastAtk: 0 });
+
+  enemies.push({
+    mesh: sprite,
+    hp: CFG.enemyHP,
+    lastAtk: 0
+  });
+
   console.log('Enemy spawned');
 }
 
 function animate() {
   requestAnimationFrame(animate);
+
   var dt = Math.min(clock.getDelta(), 0.05);
 
   if (running) {
     updatePlayer(dt);
     updateEnemies(dt);
+
     spawnTimer += dt;
 
     if (spawnTimer >= CFG.spawnInterval / 1000) {
@@ -722,6 +816,7 @@ function updatePlayer(dt) {
   }
 
   var lim = CFG.arena / 2 - 1;
+
   camera.position.x = Math.max(-lim, Math.min(lim, camera.position.x));
   camera.position.z = Math.max(-lim, Math.min(lim, camera.position.z));
 }
@@ -732,16 +827,28 @@ function updateEnemies(dt) {
   enemies.forEach(function(en) {
     var dir = camera.position.clone().sub(en.mesh.position);
     dir.y = 0;
+
     var d = dir.length();
+
     if (d > 0) dir.normalize();
 
     if (d > 1.2) {
-      en.mesh.position.add(dir.multiplyScalar(CFG.enemySpeed * dt));
+      en.mesh.position.add(
+        dir.multiplyScalar(CFG.enemySpeed * dt)
+      );
     } else if (now - en.lastAtk >= CFG.attackCooldown) {
       en.lastAtk = now;
-      player.health = Math.max(0, player.health - CFG.enemyDamage);
+
+      player.health = Math.max(
+        0,
+        player.health - CFG.enemyDamage
+      );
+
       updateHUD();
-      if (player.health <= 0) gameOver();
+
+      if (player.health <= 0) {
+        gameOver();
+      }
     }
   });
 }
@@ -749,10 +856,14 @@ function updateEnemies(dt) {
 function startGame() {
   if (running) return;
 
+  initAudio();
+
   document.getElementById('start').style.display = 'none';
+
   player.health = 100;
   player.vy = 0;
   player.onGround = true;
+
   score = 0;
   spawnTimer = 0;
 
@@ -760,22 +871,29 @@ function startGame() {
     scene.remove(e.mesh);
     e.mesh.material.dispose();
   });
-  enemies = [];
 
+  enemies = [];
   running = true;
+
   clock.getDelta();
   updateHUD();
 
   if (!isMobile) {
-    try { document.body.requestPointerLock(); } catch(err) {}
+    try {
+      document.body.requestPointerLock();
+    } catch(err) {}
   }
 
   if (enemyLoaded && enemyTex) {
-    for (var i = 0; i < 3; i++) spawnEnemy();
+    for (var i = 0; i < 3; i++) {
+      spawnEnemy();
+    }
   } else {
     loadEnemy(function(success) {
       if (success && running) {
-        for (var i = 0; i < 3; i++) spawnEnemy();
+        for (var i = 0; i < 3; i++) {
+          spawnEnemy();
+        }
       } else if (!success) {
         msg('عکس enemy.png در پوشه assets پیدا نشد!');
       }
@@ -787,7 +905,9 @@ function gameOver() {
   running = false;
 
   if (!isMobile && document.exitPointerLock) {
-    try { document.exitPointerLock(); } catch(err) {}
+    try {
+      document.exitPointerLock();
+    } catch(err) {}
   }
 
   document.getElementById('over').style.display = 'flex';
@@ -795,7 +915,9 @@ function gameOver() {
 }
 
 function updateHUD() {
-  document.getElementById('score').textContent = 'امتیاز: ' + score;
+  document.getElementById('score').textContent =
+    'امتیاز: ' + score;
+
   document.getElementById('health').textContent =
     'جان: ' + Math.max(0, Math.round(player.health));
 }
@@ -811,4 +933,3 @@ init();
 </script>
 </body>
 </html>
-```
